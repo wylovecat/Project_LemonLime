@@ -24,6 +24,7 @@ if (ENABLE_ONLINE_SERVER)
 endif()
 
 add_subdirectory(export-util)
+add_subdirectory(cli-smoke)
 
 if(WIN32)
     add_subdirectory(windows-sandbox)

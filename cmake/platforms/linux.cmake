@@ -1,5 +1,9 @@
 install(TARGETS lemon RUNTIME DESTINATION bin)
 
+if(ENABLE_CLI)
+    install(TARGETS lemon-cli RUNTIME DESTINATION bin)
+endif()
+
 include(GNUInstallDirs)
 
 set(LEMON_LINUX_ICON_DIMENSIONS 16 22 24 32 36 44 48 64 72 96 128 150 192 256 310 512 1024)
@@ -33,6 +37,13 @@ install(FILES assets/Testlib-for-Lemons/testlib.h DESTINATION ${CMAKE_INSTALL_IN
 # packaging script (cmake/deploy-linux.cmake) refuses to run without it.
 
 option(ENABLE_LINUX_PORTABLE_PACKAGE "Create the linux-portable packaging target" ON)
+
+# The console tool is packaged next to the application when the build has it; the
+# generator expressions below cannot name a target that was not created.
+if(ENABLE_CLI)
+    set(LEMON_CLI_PACKAGE_ARG "-DLEMON_CLI_EXECUTABLE=$<TARGET_FILE:lemon-cli>")
+    set(LEMON_CLI_PACKAGE_TARGET lemon-cli)
+endif()
 option(LEMON_LINUX_PORTABLE_TARGZ "Compress the portable folder into a .tar.gz" ON)
 
 if(CMAKE_SIZEOF_VOID_P EQUAL 8)
@@ -72,6 +83,7 @@ else()
             "-DLEMON_OUTPUT_DIR=${CMAKE_BINARY_DIR}/portable/${LEMON_PORTABLE_PACKAGE_NAME}"
             "-DLEMON_BUILD_DIR=${CMAKE_BINARY_DIR}"
             "-DLEMON_EXECUTABLE=$<TARGET_FILE:lemon>"
+            ${LEMON_CLI_PACKAGE_ARG}
             "-DLEMON_QT_PLUGIN_DIR=${LEMON_LINUX_QT_PLUGIN_DIR}"
             "-DLEMON_QT_VERSION=${LEMON_LINUX_QT_VERSION}"
             "-DLEMON_MAKE_TARGZ=${LEMON_LINUX_PORTABLE_TARGZ}"
@@ -81,7 +93,7 @@ else()
             "-DLEMON_BUILD_TYPE=${CMAKE_BUILD_TYPE}"
             "-DLEMON_BUILD_VERSION=${BUILD_VERSION}"
             -P "${CMAKE_SOURCE_DIR}/cmake/deploy-linux.cmake"
-        DEPENDS lemon
+        DEPENDS lemon ${LEMON_CLI_PACKAGE_TARGET}
         COMMENT "Assembling portable Linux package ${LEMON_PORTABLE_PACKAGE_NAME}"
         VERBATIM
         USES_TERMINAL)

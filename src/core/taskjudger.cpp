@@ -348,7 +348,7 @@ TaskResult TaskJudger::judgeIt(QPromise<TaskResult> &promise) {
 	cancellation = promise.future();
 	if (cancellation.isCanceled())
 		return {};
-	qDebug() << "Start Judging";
+	DEBUG("Start Judging");
 	emit judgingStarted(task->getProblemTitle());
 	const bool judged = judge() && ! cancellation.isCanceled();
 	return {.judged = judged,

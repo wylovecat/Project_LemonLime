@@ -130,6 +130,18 @@ yay -S lemon-lime-git # 开发版本（提前使用许多新功能！）
 
 我们在软件内提供了离线用户手册。我们同时也提供 [在线用户手册](https://project-lemonlime.github.io/Project_LemonLime/)。
 
+## 命令行
+
+除了桌面界面，构建还会生成无图形界面的 `lemon-cli`，用于脚本、CI 与没有显示服务器的判题机：
+
+```bash
+lemon-cli judge contest.cdf --contestant user1 --format json   # 评测并输出 JSON
+lemon-cli check contest.cdf                                    # 开赛前自检
+lemon-cli server contest.cdf --port 8080                       # 无界面在线提交服务
+```
+
+`lemon --cli ...` 是等价写法。命令参考与退出码见 [src/cli/README.md](src/cli/README.md)。
+
 ## 构建
 
 请看 [LemonLime 构建指南](BUILD.md)。

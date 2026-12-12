@@ -77,6 +77,12 @@ file(REMOVE_RECURSE "${LEMON_OUTPUT_DIR}")
 file(MAKE_DIRECTORY "${LEMON_OUTPUT_DIR}")
 file(COPY "${LEMON_EXECUTABLE}" DESTINATION "${LEMON_OUTPUT_DIR}")
 
+# The console front end next to the GUI application: `lemon --cli ...` forwards to it.
+if(LEMON_CLI_EXECUTABLE AND EXISTS "${LEMON_CLI_EXECUTABLE}")
+    file(COPY "${LEMON_CLI_EXECUTABLE}" DESTINATION "${LEMON_OUTPUT_DIR}")
+    lemon_step("bundled the command line tool")
+endif()
+
 # ----------------------------------------------------------------------------------
 # 1. Qt runtime, plugins and Qt's own translations
 # ----------------------------------------------------------------------------------

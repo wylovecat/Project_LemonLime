@@ -95,17 +95,32 @@ endif()
 # still empty at this point.
 file(MAKE_DIRECTORY "${LEMON_OUTPUT_DIR}/lib")
 
-execute_process(
-    COMMAND ldd "${LEMON_EXECUTABLE}"
-    RESULT_VARIABLE _ldd_status
-    OUTPUT_VARIABLE _ldd_out
-    ERROR_QUIET)
+set(_ldd_lines_all "")
 
-if(NOT _ldd_status EQUAL 0)
-    message(FATAL_ERROR "[lemon-portable] ldd failed on '${LEMON_EXECUTABLE}'")
+# `lemon-cli` links the same Qt; its own list of dependencies goes into the same
+# lib/ directory, so the bundle keeps one copy of each library.
+set(_ldd_binaries "${LEMON_EXECUTABLE}")
+
+if(LEMON_CLI_EXECUTABLE AND EXISTS "${LEMON_CLI_EXECUTABLE}")
+    list(APPEND _ldd_binaries "${LEMON_CLI_EXECUTABLE}")
+    lemon_step("command line tool is bundled too")
 endif()
 
-string(REPLACE "\n" ";" _ldd_lines "${_ldd_out}")
+foreach(_ldd_binary ${_ldd_binaries})
+    execute_process(
+        COMMAND ldd "${_ldd_binary}"
+        RESULT_VARIABLE _ldd_status
+        OUTPUT_VARIABLE _ldd_out
+        ERROR_QUIET)
+
+    if(NOT _ldd_status EQUAL 0)
+        message(FATAL_ERROR "[lemon-portable] ldd failed on '${_ldd_binary}'")
+    endif()
+
+    string(APPEND _ldd_lines_all "${_ldd_out}")
+endforeach()
+
+string(REPLACE "\n" ";" _ldd_lines "${_ldd_lines_all}")
 set(_bundled_libs 0)
 
 foreach(_line ${_ldd_lines})

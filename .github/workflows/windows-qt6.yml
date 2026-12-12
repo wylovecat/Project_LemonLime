@@ -118,12 +118,16 @@ jobs:
       - name: Deploy Qt for tests
         shell: pwsh
         run: |
+          # The test executables and lemon-cli run from the build tree, so each one
+          # gets the Qt runtime beside it (cli-smoke starts lemon-cli as a child).
           Get-ChildItem tests -Recurse -Filter *.exe |
             Where-Object { $_.Name -ne 'sandbox-helper.exe' } |
             ForEach-Object {
               windeployqt $_.FullName
               if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
             }
+          windeployqt lemon-cli.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Run tests
         shell: bash
         env:

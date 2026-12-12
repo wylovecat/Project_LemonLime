@@ -247,6 +247,12 @@ include(cmake/LemonDocs.cmake)
 include(cmake/lemon-server.cmake)
 
 # ==================================================================================
+# Lemon CLI
+# ==================================================================================
+
+include(cmake/lemon-cli.cmake)
+
+# ==================================================================================
 # Lemon UI
 # ==================================================================================
 
@@ -270,6 +276,7 @@ add_custom_target(lupdate
     ${LEMON_BASE_SOURCES}
     ${LEMON_CORE_SOURCES}
     ${LEMON_UI_SOURCES}
+    ${LEMON_CLI_SOURCES}
     ${LEMON_UI_FORMS}
     ${SINGLEAPPLICATION_SOURCES} -ts ${TRANSLATIONS_TS} -locations none -noobsolete
     WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})

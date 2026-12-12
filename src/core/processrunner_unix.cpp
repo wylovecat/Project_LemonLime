@@ -100,7 +100,7 @@ ProcessRunnerResult UnixProcessRunner::run() {
 
 	argumentsList << QString("%1").arg(extraTime);
 
-	qDebug() << argumentsList;
+	DEBUG("watcher arguments:", argumentsList.join(QLatin1Char(' ')));
 
 	QString bwrapPath = QStandardPaths::findExecutable("bwrap");
 	if (bwrapPath.isEmpty()) {
@@ -163,7 +163,7 @@ ProcessRunnerResult UnixProcessRunner::run() {
 
 	argumentsList << QString("%1").arg(extraTime);
 
-	qDebug() << argumentsList;
+	DEBUG("watcher arguments:", argumentsList.join(QLatin1Char(' ')));
 
 	runner.setProcessEnvironment(config.environment);
 	runner.setWorkingDirectory(config.workingDirectory);

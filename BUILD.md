@@ -111,6 +111,21 @@ sudo dnf install qt6-qthttpserver-devel
 发行版里没有这些包（或不想编这一块）时，配置时加 `-DENABLE_ONLINE_SERVER=OFF` 即可，
 其余功能不受影响，菜单里的“在线提交服务”会被隐藏。
 
+### 命令行工具 `lemon-cli`
+
+同一个构建过程还会生成一个不依赖图形界面的 `lemon-cli`，用于在脚本、CI 或没有
+显示服务器的机器（NOI Linux、判题机、Docker）上评测。它默认开启，用
+`-DENABLE_CLI=OFF` 可以关掉；关掉后 `lemon` 的 `--cli` 入口也随之消失。
+
+```bash
+cmake . -DCMAKE_BUILD_TYPE=Release -GNinja            # 同时构建 lemon 与 lemon-cli
+cmake --build . --parallel
+./lemon-cli help                                      # 子命令、选项与退出码一览
+```
+
+安装与打包时会一并放到 `bin/lemon-cli`（Windows 便携包中与 `lemon.exe` 同目录）。
+命令参考见 [`src/cli/README.md`](src/cli/README.md)。
+
 Debian/Ubuntu 还可以直接生成 deb 包：
 
 ```bash

@@ -17,11 +17,66 @@
 #include "spdlog/sinks/daily_file_sink.h"
 //
 #include <QApplication>
+#include <QDir>
+#include <QFileInfo>
 #include <QPixmap>
+#include <QProcess>
 #include <QSplashScreen>
 #include <chrono>
+#include <cstdio>
 
 #define LEMON_MODULE_NAME "Main"
+
+namespace {
+	// `lemon --cli <command> ...` is the console front end: run the lemon-cli
+	// binary that sits next to this one and hand over its output and exit code.
+	//
+	// It is a separate process on purpose.  This binary is a GUI application - on
+	// Windows it is built for the Windows subsystem - so its stdout is not
+	// connected to the terminal that started it, and it owns the single-instance
+	// lock a command line run must not take; neither problem exists for
+	// lemon-cli.
+	//
+	// Returns -1 when the command line does not ask for the console front end, so
+	// main() can go on starting the window.
+	auto runCli(const QStringList &arguments) -> int {
+		const int marker = int(arguments.indexOf(QStringLiteral("--cli")));
+
+		if (marker < 1)
+			return -1;
+
+		// The application object does not exist yet, but the portable helper knows
+		// where the executable lives on every platform.
+		QString executable = QDir(Lemon::Portable::appDir()).filePath(QStringLiteral("lemon-cli"));
+#ifdef Q_OS_WIN
+		executable += QStringLiteral(".exe");
+#endif
+
+		if (! QFileInfo::exists(executable)) {
+			// Nothing has been created yet at this point, so reporting the missing
+			// binary does not leave an instance lock behind.
+			fprintf(stderr,
+			        "lemon --cli: %s was not found next to the application; run lemon-cli directly.\n",
+			        qPrintable(QDir::toNativeSeparators(executable)));
+			return 127;
+		}
+
+		QProcess process;
+		process.setProcessChannelMode(QProcess::ForwardedChannels);
+		process.start(executable, QStringList(arguments.cbegin() + marker, arguments.cend()));
+
+		if (! process.waitForStarted()) {
+			fprintf(stderr, "lemon --cli: cannot start %s: %s\n", qPrintable(executable),
+			        qPrintable(process.errorString()));
+			return 127;
+		}
+
+		// The console front end blocks for as long as the command runs (a judging
+		// round, a server), so wait without a timeout.
+		process.waitForFinished(-1);
+		return process.exitStatus() == QProcess::NormalExit ? process.exitCode() : 127;
+	}
+} // namespace
 
 void initLogger() {
 	auto console_sink = std::make_shared<spdlog::sinks::stdout_color_sink_mt>();
@@ -44,6 +99,21 @@ void initLogger() {
 int main(int argc, char *argv[]) {
 
 	QCoreApplication::setApplicationName("Lemonlime");
+
+	// The console front end is dispatched before the application object and the
+	// single-instance lock exist, so "lemon --cli judge ..." works while a window
+	// is open.
+	{
+		QStringList arguments;
+
+		for (int i = 0; i < argc; ++i)
+			arguments << QString::fromLocal8Bit(argv[i]);
+
+		const int cliCode = runCli(arguments);
+
+		if (cliCode >= 0)
+			return cliCode;
+	}
 
 	// The logger has to exist before the application object is constructed:
 	// Lemon::LemonApplicationInterface's constructor already logs. The portable

@@ -11,7 +11,17 @@
 
 install(TARGETS lemon RUNTIME DESTINATION .)
 
+if(ENABLE_CLI)
+    install(TARGETS lemon-cli RUNTIME DESTINATION .)
+endif()
+
 option(ENABLE_WINDOWS_PORTABLE_PACKAGE "Create the windows-portable packaging target" ON)
+
+# The console tool is packaged next to the application when the build has it.
+if(ENABLE_CLI)
+    set(LEMON_CLI_PACKAGE_ARG "-DLEMON_CLI_EXECUTABLE=$<TARGET_FILE:lemon-cli>")
+    set(LEMON_CLI_PACKAGE_TARGET lemon-cli)
+endif()
 option(LEMON_WINDOWS_PORTABLE_ZIP "Compress the portable folder into a .zip" ON)
 option(LEMON_WINDOWS_PORTABLE_OPENGL_SW "Ship the 20 MB software OpenGL fallback (remote desktop, VMs, old GPUs)" ON)
 set(LEMON_WINDOWS_PORTABLE_BUNDLE_COMPILER "" CACHE PATH
@@ -96,6 +106,7 @@ else()
             "-DLEMON_PORTABLE_ROOT=${CMAKE_BINARY_DIR}/portable"
             "-DLEMON_OUTPUT_DIR=${CMAKE_BINARY_DIR}/portable/${LEMON_PORTABLE_PACKAGE_NAME}"
             "-DLEMON_EXECUTABLE=$<TARGET_FILE:lemon>"
+            ${LEMON_CLI_PACKAGE_ARG}
             "-DLEMON_WINDEPLOYQT=${WINDEPLOYQT_EXECUTABLE}"
             "-DLEMON_VCTOOLS_REDIST_DIR=$ENV{VCToolsRedistDir}"
             "-DLEMON_BUNDLE_COMPILER=${LEMON_WINDOWS_PORTABLE_BUNDLE_COMPILER}"
@@ -105,7 +116,7 @@ else()
             "-DLEMON_ONLINE_SERVER=${ENABLE_ONLINE_SERVER}"
             ${LEMON_PORTABLE_DEP_CHECK_ARGS}
             -P "${CMAKE_SOURCE_DIR}/cmake/deploy-windows.cmake"
-        DEPENDS lemon
+        DEPENDS lemon ${LEMON_CLI_PACKAGE_TARGET}
         COMMENT "Assembling portable Windows package ${LEMON_PORTABLE_PACKAGE_NAME}"
         VERBATIM
         USES_TERMINAL)
