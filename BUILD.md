@@ -208,8 +208,11 @@ ldd ./lemon | grep 'not found'    # 应该没有任何输出
 （约 1.3 MB，`libxcb-*` / `libxkbcommon*` / `libbrotli*` 共 21 个库），
 在系统里这些库全部缺失的情况下仍能正常启动（20.04 实测通过）。
 
-推荐使用 `-static` 编译参数，否则学生程序会缺 libstdc++。本仓库的
-`.github/workflows/linux-static-qt6.yml` 就是这样构建的（容器即 ubuntu:20.04）。
+使用 GCC 和静态 Qt 构建 Linux 便携版时，在 CMake 配置命令中加入
+`-DCMAKE_EXE_LINKER_FLAGS="-static-libstdc++ -static-libgcc"`。这样主程序 `lemon`
+和内嵌的评测监控器 `watcher_unix` 都使用静态 GCC 运行库，否则换一台机器跑学生程序时会缺
+libstdc++。本仓库的 `.github/workflows/linux-static-qt6.yml` 就是这样构建的
+（容器即 ubuntu:20.04）。
 
 Ubuntu 26.04 ARM64 可使用系统 Qt 开发包生成 DEB，CI 使用同名 ARM64 runner：
 

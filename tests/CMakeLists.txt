@@ -23,6 +23,8 @@ if (ENABLE_ONLINE_SERVER)
     add_subdirectory(server-smoke)
 endif()
 
+add_subdirectory(export-util)
+
 if(WIN32)
     add_subdirectory(windows-sandbox)
     add_subdirectory(sleep-inhibitor)
