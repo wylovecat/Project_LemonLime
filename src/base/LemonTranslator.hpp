@@ -34,7 +34,13 @@ namespace Lemon::common {
 		QStringList languages;
 		QStringList searchPaths;
 		std::unique_ptr<QTranslator> pTranslator;
+		// Qt's own strings (standard dialog buttons such as OK/Cancel, ...) live in
+		// qtbase_<code>.qm, which is a separate catalogue from LemonLime's own.
+		std::unique_ptr<QTranslator> pQtTranslator;
 		void refreshTranslations();
+		// Loads the Qt catalogue for `code` next to the application catalogue;
+		// returns false when the build or the installation does not ship one.
+		auto installQtTranslation(const QString &code) -> bool;
 	};
 	inline std::unique_ptr<common::LemonTranslator> LemonLimeTranslator;
 } // namespace Lemon::common

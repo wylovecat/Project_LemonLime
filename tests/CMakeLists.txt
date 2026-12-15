@@ -25,6 +25,7 @@ endif()
 
 add_subdirectory(export-util)
 add_subdirectory(cli-smoke)
+add_subdirectory(translations)
 
 if(WIN32)
     add_subdirectory(windows-sandbox)

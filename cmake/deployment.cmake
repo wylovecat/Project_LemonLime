@@ -19,6 +19,9 @@ if(UNIX)
         set(CPACK_DEBIAN_PACKAGE_NAME "LemonLime")
         set(CPACK_DEBIAN_PACKAGE_MAINTAINER "Project LemonLime Developers")
         set(CPACK_DEBIAN_PACKAGE_DEPENDS "qt6-base-dev (>= 6.8), qt6-tools-dev, qt6-tools-dev-tools")
+        # Qt's own catalogues (dialog buttons, message boxes) are optional: without
+        # them LemonLime still runs, Qt's standard widgets just stay in English.
+        set(CPACK_DEBIAN_PACKAGE_RECOMMENDS "qt6-translations-l10n")
     endif()
 
     if(BUILD_RPM)

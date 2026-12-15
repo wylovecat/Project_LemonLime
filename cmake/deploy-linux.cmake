@@ -166,6 +166,31 @@ if(_bundled_libs LESS 5)
 endif()
 
 # ----------------------------------------------------------------------------------
+# Qt's own translations
+# ----------------------------------------------------------------------------------
+# qt.conf sets Prefix=.., so QLibraryInfo::TranslationsPath resolves to
+# <bundle>/translations: that is where the application looks for qtbase_<locale>.qm
+# to translate Qt's own widgets (dialog buttons, message boxes, file dialogs).
+set(_qt_catalogue_files "")
+
+if(LEMON_QT_TRANSLATIONS_DIR AND IS_DIRECTORY "${LEMON_QT_TRANSLATIONS_DIR}")
+    foreach(_qt_catalogue ${LEMON_QT_CATALOGUES})
+        if(EXISTS "${LEMON_QT_TRANSLATIONS_DIR}/${_qt_catalogue}")
+            list(APPEND _qt_catalogue_files "${LEMON_QT_TRANSLATIONS_DIR}/${_qt_catalogue}")
+        endif()
+    endforeach()
+endif()
+
+if(_qt_catalogue_files)
+    file(MAKE_DIRECTORY "${LEMON_OUTPUT_DIR}/translations")
+    file(COPY ${_qt_catalogue_files} DESTINATION "${LEMON_OUTPUT_DIR}/translations")
+    list(LENGTH _qt_catalogue_files _qt_catalogue_count)
+    lemon_step("Qt translations: ${_qt_catalogue_count} catalogues")
+else()
+    lemon_step("Qt translations: none available, Qt's own widgets stay in English")
+endif()
+
+# ----------------------------------------------------------------------------------
 # 4. Qt plugins
 # ----------------------------------------------------------------------------------
 if(LEMON_QT_PLUGIN_DIR AND IS_DIRECTORY "${LEMON_QT_PLUGIN_DIR}")

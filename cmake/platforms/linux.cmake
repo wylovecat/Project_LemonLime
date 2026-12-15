@@ -52,9 +52,13 @@ else()
     set(LEMON_LINUX_ARCH "i686")
 endif()
 
-# Qt's plugin directory is a sibling of the Qt installation's lib directory, which
-# is where Qt6::qmake points.
+# Qt's plugin and translation directories are siblings of the Qt installation's
+# lib directory, which is where Qt6::qmake points.  A distribution Qt does not
+# keep them at that place (it installs under /usr/share/qt6), so both are only
+# used when the derived directory really exists; otherwise Qt's own
+# QLibraryInfo::TranslationsPath is what the application finds at run time.
 set(LEMON_LINUX_QT_PLUGIN_DIR "")
+set(LEMON_LINUX_QT_TRANSLATIONS_DIR "")
 
 if(TARGET ${LEMON_QT_LIBNAME}::qmake)
     get_target_property(_lemon_qmake ${LEMON_QT_LIBNAME}::qmake IMPORTED_LOCATION)
@@ -67,8 +71,41 @@ if(TARGET ${LEMON_QT_LIBNAME}::qmake)
             set(LEMON_LINUX_QT_PLUGIN_DIR "${_lemon_qt_root}/plugins")
         endif()
 
+        if(IS_DIRECTORY "${_lemon_qt_root}/translations")
+            set(LEMON_LINUX_QT_TRANSLATIONS_DIR "${_lemon_qt_root}/translations")
+        endif()
+
         set(LEMON_LINUX_QT_VERSION "${${LEMON_QT_LIBNAME}_VERSION}")
     endif()
+endif()
+
+# Qt's own catalogues (dialog buttons, message boxes, file dialogs) go into the same
+# lang directory, which is one of the places the application searches.  Its language
+# picker filters them out, so they only translate Qt's widgets.  Qt ships about 90 of
+# them; only the ones for the languages LemonLime itself offers are worth the space.
+set(LEMON_QT_CATALOGUES "")
+
+if(LEMON_LINUX_QT_TRANSLATIONS_DIR)
+    foreach(_lemon_ts ${TRANSLATIONS_TS})
+        get_filename_component(_lemon_locale "${_lemon_ts}" NAME_WE)
+
+        foreach(_lemon_prefix qtbase_ qt_)
+            if(EXISTS "${LEMON_LINUX_QT_TRANSLATIONS_DIR}/${_lemon_prefix}${_lemon_locale}.qm")
+                list(APPEND LEMON_QT_CATALOGUES "${_lemon_prefix}${_lemon_locale}.qm")
+                break()
+            endif()
+        endforeach()
+    endforeach()
+endif()
+
+if(LEMON_QT_CATALOGUES)
+    set(_lemon_qt_catalogue_paths "")
+
+    foreach(_lemon_catalogue ${LEMON_QT_CATALOGUES})
+        list(APPEND _lemon_qt_catalogue_paths "${LEMON_LINUX_QT_TRANSLATIONS_DIR}/${_lemon_catalogue}")
+    endforeach()
+
+    install(FILES ${_lemon_qt_catalogue_paths} DESTINATION "${CMAKE_INSTALL_DATADIR}/lemon-lime/lang")
 endif()
 
 set(LEMON_PORTABLE_PACKAGE_NAME "LemonLime-${VERSION_STRING}-linux-qt6-${LEMON_LINUX_ARCH}")
@@ -85,6 +122,8 @@ else()
             "-DLEMON_EXECUTABLE=$<TARGET_FILE:lemon>"
             ${LEMON_CLI_PACKAGE_ARG}
             "-DLEMON_QT_PLUGIN_DIR=${LEMON_LINUX_QT_PLUGIN_DIR}"
+            "-DLEMON_QT_TRANSLATIONS_DIR=${LEMON_LINUX_QT_TRANSLATIONS_DIR}"
+            "-DLEMON_QT_CATALOGUES=${LEMON_QT_CATALOGUES}"
             "-DLEMON_QT_VERSION=${LEMON_LINUX_QT_VERSION}"
             "-DLEMON_MAKE_TARGZ=${LEMON_LINUX_PORTABLE_TARGZ}"
             "-DLEMON_ONLINE_SERVER=${ENABLE_ONLINE_SERVER}"

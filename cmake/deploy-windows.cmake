@@ -103,6 +103,17 @@ if(NOT _windeploy_result EQUAL 0)
     message(FATAL_ERROR "[lemon-portable] windeployqt failed (${_windeploy_result}):\n${_windeploy_output}\n${_windeploy_error}")
 endif()
 
+# windeployqt copies the Qt catalogues into <bundle>/translations, which is where the
+# application looks for qtbase_<locale>.qm to translate Qt's own widgets.
+file(GLOB _qt_catalogues "${LEMON_OUTPUT_DIR}/translations/qtbase_*.qm")
+
+if(_qt_catalogues)
+    list(LENGTH _qt_catalogues _qt_catalogue_count)
+    lemon_step("Qt translations: ${_qt_catalogue_count} catalogues")
+else()
+    lemon_step("Qt translations: none from windeployqt, Qt's own widgets stay in English")
+endif()
+
 # ----------------------------------------------------------------------------------
 # 2. MSVC runtime
 # ----------------------------------------------------------------------------------
