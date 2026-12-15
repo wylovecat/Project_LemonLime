@@ -142,7 +142,11 @@ ninja
 ### 静态单文件 / 老发行版（含 Ubuntu 20.04）
 
 发行版仓库里的 Qt 太老时（Ubuntu 21.04 以前、Debian 11 之前没有 Qt 6.8），
-可以用预编译的静态 Qt 直接打一个自包含的单文件 `lemon`：
+可以用预编译的静态 Qt 直接打一个自包含的单文件 `lemon`。
+
+静态 Qt 的翻译目录在构建机上，目标机上并不存在，所以 Qt 自带控件的文案（确定/取消、
+文件对话框）会被编进可执行文件（`-DEMBED_QT_TRANSLATIONS=ON`，默认开启；静态 Qt 里
+没有 `translations/` 时会自动跳过）。这样单文件版也不依赖任何外部 `.qm`。
 
 ```bash
 wget https://github.com/Project-LemonLime/qt5ci/releases/latest/download/qt-6.9-static-linux.tar.gz

@@ -270,6 +270,8 @@ if(EMBED_TRANSLATIONS)
     set(LEMON_EMBED_TRANSLATION_QRC ${CMAKE_BINARY_DIR}/translations.qrc)
 endif()
 
+include(cmake/qt-translations.cmake)
+
 # Qt language translations
 add_custom_target(lupdate
     COMMAND ${Qt_DIR}/../../../bin/lupdate
@@ -301,6 +303,7 @@ set(LEMON_FULL_SOURCES
     ${LEMON_UI_RESOURCES}
     ${SINGLEAPPLICATION_SOURCES}
     ${LEMON_EMBED_TRANSLATION_QRC}
+    ${LEMON_QT_TRANSLATION_QRC}
     ${QRC_RESOURCES}
     ${QM_FILES}
     )

@@ -10,6 +10,15 @@ find_package(Qt${LEMON_QT_MAJOR_VERSION} ${LEMON_QT_MIN_VERSION} COMPONENTS Test
 
 add_executable(translations-test main.cpp)
 
+# The Qt catalogues the build embeds into the executable (see
+# cmake/qt-translations.cmake) are exercised here too: the static single-file
+# build has no Qt installation to load them from, so the resource is its only
+# source for Qt's own widget strings.
+if(LEMON_QT_TRANSLATION_QRC)
+    target_sources(translations-test PRIVATE ${LEMON_QT_TRANSLATION_QRC})
+    target_compile_definitions(translations-test PRIVATE LEMON_TEST_EMBEDDED_QT_TRANSLATIONS)
+endif()
+
 target_precompile_headers(translations-test REUSE_FROM lemon-core)
 
 # The test copies the application catalogue the build produced into <appdir>/lang,

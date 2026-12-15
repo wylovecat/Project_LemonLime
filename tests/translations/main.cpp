@@ -16,6 +16,7 @@
 
 #include "base/LemonLog.hpp"
 #include "base/LemonTranslator.hpp"
+#include "base/LemonUtils.hpp"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -122,6 +123,25 @@ class TranslationsTest : public QObject {
 
 		QVERIFY(translator.InstallTranslation(QStringLiteral("zh_CN")));
 	}
+
+#ifdef LEMON_TEST_EMBEDDED_QT_TRANSLATIONS
+	void embeddedCataloguesAreUsable() {
+		// This is the path the static single-file build depends on: no Qt
+		// installation exists on the target, so :/lang is the only place the
+		// catalogues can come from.
+		const QDir resource(QStringLiteral(":/lang"));
+		QVERIFY(Lemon::common::FileExistsIn(resource, QStringLiteral("qtbase_zh_CN.qm")));
+
+		const auto catalogue = qtCatalogueFor(QStringLiteral("zh_CN"));
+		QVERIFY2(! catalogue.isEmpty(), "no Qt catalogue to compare against");
+
+		QTranslator translator;
+		QVERIFY(translator.load(QStringLiteral("qtbase_zh_CN"), QStringLiteral(":/lang")));
+		QVERIFY(QCoreApplication::installTranslator(&translator));
+		QVERIFY(QCoreApplication::translate("QPlatformTheme", "Close") != QStringLiteral("Close"));
+		QCoreApplication::removeTranslator(&translator);
+	}
+#endif
 
 	void missingLanguageIsReported() {
 		Lemon::common::LemonTranslator translator;
