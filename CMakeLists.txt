@@ -337,7 +337,10 @@ endif()
 if(WIN32 AND ENABLE_XLS_EXPORT)
     find_package(${LEMON_QT_LIBNAME} COMPONENTS AxContainer REQUIRED)
     list(APPEND LEMON_QT_LIBS ${LEMON_QT_LIBNAME}::AxContainer)
-    add_definitions(-DENABLE_XLS_EXPORT)
+    # Scoped to this target on purpose: add_definitions() would put the macro into
+    # every target of the tree, including lemon-cli-lib, whose ExportUtil copy does
+    # not link AxContainer and therefore cannot see <QAxObject>.
+    target_compile_definitions(lemon PRIVATE ENABLE_XLS_EXPORT)
 endif()
 
 target_precompile_headers(lemon PUBLIC ${CMAKE_SOURCE_DIR}/src/pch.h)

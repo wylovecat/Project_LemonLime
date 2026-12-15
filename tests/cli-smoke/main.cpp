@@ -19,6 +19,7 @@
 #include "../common/judging_test_util.hpp"
 
 #include "base/LemonLog.hpp"
+#include "base/settings.h"
 #include "cli/clicontest.h"
 #include "cli/clijudge.h"
 #include "cli/clioutput.h"
@@ -46,6 +47,15 @@ class CliSmokeTest : public QObject {
 	// results into the .cdf, and the checked-in copy has to stay clean.
 	QTemporaryDir m_root;
 	QString m_contestDir;
+	// A settings directory of this test's own.  lemon-cli reads the same lemon.ini
+	// the desktop application uses, and a fresh CI runner has none - judging would
+	// then fail with "No compiler is configured" instead of testing anything.
+	QString m_settingsDir;
+	// False on a machine without a tool chain this test can drive (the Windows CI
+	// runners have MSVC only, and LemonLime's compiler settings here are a plain
+	// g++ command line).  The judging cases then skip instead of failing: everything
+	// else - contest loading, the report formats, the exit codes - still runs.
+	bool m_canJudge = false;
 
 	struct RunResult {
 		int exitCode = -1;
@@ -61,6 +71,9 @@ class CliSmokeTest : public QObject {
 		process.setProcessChannelMode(QProcess::SeparateChannels);
 		QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
 		environment.insert(QStringLiteral("QT_QPA_PLATFORM"), QStringLiteral("offscreen"));
+		// Portable mode makes the application read <dir>/LemonLime/lemon.ini, which
+		// keeps the run away from whatever the machine's own settings say.
+		environment.insert(QStringLiteral("LEMON_PORTABLE"), QStringLiteral("1"));
 		process.setProcessEnvironment(environment);
 		process.setWorkingDirectory(m_contestDir);
 		process.start(QStringLiteral(LEMON_CLI_EXECUTABLE), arguments);
@@ -101,6 +114,97 @@ class CliSmokeTest : public QObject {
 		m_contestDir = m_root.path() + QStringLiteral("/TestContest1");
 		JudgingTestUtil::copyDirRecursive(QStringLiteral(TEST_DATA_DIR), m_contestDir);
 		QVERIFY(QFileInfo::exists(cdfPath()));
+
+		// lemon-cli resolves its settings against its own executable directory in
+		// portable mode, so the file goes next to the binary under test.
+		m_settingsDir = QFileInfo(QStringLiteral(LEMON_CLI_EXECUTABLE)).absolutePath();
+		m_canJudge = writeSettings();
+
+		if (! m_canJudge)
+			qInfo("no g++ on this machine: the judging cases will be skipped");
+	}
+
+	// The compilers the fixture needs, written the way the desktop application
+	// saves them (Settings::saveSettings).  The test binary is a GUI-less one, so
+	// the file is written with QSettings directly instead of through Settings,
+	// whose setters log and need a running application.
+	auto writeSettings() -> bool {
+		const QDir dir(m_settingsDir);
+
+		if (! QDir().mkpath(dir.filePath(QStringLiteral("LemonLime"))))
+			return false;
+
+		QSettings settings(dir.filePath(QStringLiteral("LemonLime/lemon.ini")), QSettings::IniFormat);
+		settings.clear();
+		settings.setValue("UiLanguage", QStringLiteral("en_US"));
+		settings.beginGroup(QStringLiteral("GeneralSettings"));
+		settings.setValue("DefaultFullScore", 100);
+		settings.setValue("DefaultTimeLimit", 1000);
+		settings.setValue("DefaultExtraTimeRatio", 0.2);
+		settings.setValue("DefaultMemoryLimit", 512);
+		settings.setValue("CompileTimeLimit", 60000);
+		settings.setValue("SpecialJudgeTimeLimit", 10000);
+		settings.setValue("FileSizeLimit", 50);
+		settings.setValue("MaximumRejudgeTimes", 1);
+		settings.setValue("MaximumJudgingThreads", 2);
+		settings.setValue("PreventSleepWhileJudging", false);
+		settings.setValue("DefaultInputFileExtension", QStringLiteral("in"));
+		settings.setValue("DefaultOutputFileExtension", QStringLiteral("out"));
+		settings.setValue("InputFileExtensions", QStringList{QStringLiteral("in")});
+		settings.setValue("OutputFileExtensions", QStringList{QStringLiteral("out"), QStringLiteral("ans")});
+		settings.endGroup();
+
+		const auto gpp = QStandardPaths::findExecutable(QStringLiteral("g++"));
+
+		if (gpp.isEmpty())
+			return false;
+
+		settings.beginWriteArray(QStringLiteral("v1.2/CompilerSettings"));
+		settings.setArrayIndex(0);
+		settings.setValue("CompilerType", 0); // Compiler::Typical
+		settings.setValue("CompilerName", QStringLiteral("g++"));
+		settings.setValue("SourceExtensions", QStringList{QStringLiteral("cpp"), QStringLiteral("cc")});
+		settings.setValue("CompilerLocation", gpp);
+		settings.setValue("InterpreterLocation", QString());
+		settings.setValue("BytecodeExtensions", QStringList());
+		settings.setValue("TimeLimitRatio", 1.0);
+		settings.setValue("MemoryLimitRatio", 1.0);
+		settings.setValue("DisableMemoryLimitCheck", false);
+		settings.setValue("InterpreterAsWatcher", false);
+		settings.beginWriteArray("Configuration");
+		settings.setArrayIndex(0);
+		settings.setValue("Name", QStringLiteral("default"));
+		settings.setValue("CompilerArguments", QStringLiteral("-o %s %s.* -O2 -lm"));
+		settings.setValue("InterpreterArguments", QString());
+		settings.endArray();
+		settings.endArray();
+
+		const auto python = QStandardPaths::findExecutable(QStringLiteral("python3"));
+
+		if (! python.isEmpty()) {
+			settings.beginWriteArray(QStringLiteral("v1.2/CompilerSettings"), 2);
+			settings.setArrayIndex(1);
+			settings.setValue("CompilerType", 2); // Compiler::InterpretiveWithoutByteCode
+			settings.setValue("CompilerName", QStringLiteral("python"));
+			settings.setValue("SourceExtensions", QStringList{QStringLiteral("py")});
+			settings.setValue("CompilerLocation", QString());
+			settings.setValue("InterpreterLocation", python);
+			settings.setValue("BytecodeExtensions", QStringList());
+			settings.setValue("TimeLimitRatio", 2.0);
+			settings.setValue("MemoryLimitRatio", 1.0);
+			settings.setValue("DisableMemoryLimitCheck", false);
+			settings.setValue("InterpreterAsWatcher", false);
+			settings.beginWriteArray("Configuration");
+			settings.setArrayIndex(0);
+			settings.setValue("Name", QStringLiteral("default"));
+			settings.setValue("CompilerArguments", QString());
+			settings.setValue("InterpreterArguments", QStringLiteral("%s.py"));
+			settings.endArray();
+			settings.endArray();
+		}
+
+		settings.sync();
+		return settings.status() == QSettings::NoError;
 	}
 
 	// --- contest loading ---------------------------------------------------
@@ -267,6 +371,9 @@ class CliSmokeTest : public QObject {
 	}
 
 	void checkReportsTheFixtureAsJudgeable() {
+		if (! m_canJudge)
+			QSKIP("no g++ to judge with");
+
 		const auto result = run({QStringLiteral("check"), cdfPath()});
 		QCOMPARE(result.exitCode, Lemon::Cli::ExitSuccess);
 		QVERIFY2(result.out.contains(QStringLiteral("the contest looks judgeable here")),
@@ -292,6 +399,9 @@ class CliSmokeTest : public QObject {
 	}
 
 	void judgingRoundReachesTheFixturesVerdicts() {
+		if (! m_canJudge)
+			QSKIP("no g++ to judge with");
+
 		// The same matrix test1 asserts in the GUI, through the command line.
 		const auto scratch = freshCopy(QStringLiteral("matrix"));
 		const auto result = run({QStringLiteral("judge"), scratch + QStringLiteral("/TestContest1.cdf"),
@@ -327,6 +437,9 @@ class CliSmokeTest : public QObject {
 	}
 
 	void judgingWritesTheResultsBack() {
+		if (! m_canJudge)
+			QSKIP("no g++ to judge with");
+
 		const auto scratch = freshCopy(QStringLiteral("saved"));
 		const auto contest = scratch + QStringLiteral("/TestContest1.cdf");
 		const auto result = run({QStringLiteral("judge"), contest, QStringLiteral("--quiet")}, 300000);
@@ -343,6 +456,9 @@ class CliSmokeTest : public QObject {
 	}
 
 	void noSaveLeavesTheContestFileAlone() {
+		if (! m_canJudge)
+			QSKIP("no g++ to judge with");
+
 		const auto scratch = freshCopy(QStringLiteral("nosave"));
 		const auto contest = scratch + QStringLiteral("/TestContest1.cdf");
 		QFile file(contest);
@@ -358,6 +474,9 @@ class CliSmokeTest : public QObject {
 	}
 
 	void judgingIsRestrictedToTheSelectedSubmission() {
+		if (! m_canJudge)
+			QSKIP("no g++ to judge with");
+
 		const auto scratch = freshCopy(QStringLiteral("filtered"));
 		const auto contest = scratch + QStringLiteral("/TestContest1.cdf");
 		const auto result = run({QStringLiteral("judge"), contest, QStringLiteral("--contestant"),
@@ -375,6 +494,9 @@ class CliSmokeTest : public QObject {
 	}
 
 	void unknownSelectionIsAUsageError() {
+		if (! m_canJudge)
+			QSKIP("no g++ to judge with");
+
 		const auto badContestant = run(
 		    {QStringLiteral("judge"), cdfPath(), QStringLiteral("--contestant"), QStringLiteral("nobody")});
 		QCOMPARE(badContestant.exitCode, Lemon::Cli::ExitUsage);
@@ -431,6 +553,9 @@ class CliSmokeTest : public QObject {
 		QProcess process;
 		QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
 		environment.insert(QStringLiteral("QT_QPA_PLATFORM"), QStringLiteral("offscreen"));
+		// Portable mode makes the application read <dir>/LemonLime/lemon.ini, which
+		// keeps the run away from whatever the machine's own settings say.
+		environment.insert(QStringLiteral("LEMON_PORTABLE"), QStringLiteral("1"));
 		process.setProcessEnvironment(environment);
 		process.setWorkingDirectory(scratch);
 		process.start(QStringLiteral(LEMON_CLI_EXECUTABLE),
@@ -471,6 +596,9 @@ class CliSmokeTest : public QObject {
 #endif
 
 	void selftestJudgesAnOwnSource() {
+		if (! m_canJudge)
+			QSKIP("no g++ to judge with");
+
 		const auto scratch = freshCopy(QStringLiteral("selftest"));
 		const auto source = scratch + QStringLiteral("/hello.cpp");
 		QFile file(source);
