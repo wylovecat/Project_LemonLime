@@ -59,6 +59,21 @@ class TranslationsTest : public QObject {
 		return {};
 	}
 
+	// Whether a Qt catalogue for `locale` exists anywhere this build can reach it:
+	// an installed Qt, or the copy embedded into the executable (the static build
+	// has no Qt installation at all).
+	static auto qtCatalogueAvailable(const QString &locale) -> bool {
+		if (! qtCatalogueFor(locale).isEmpty())
+			return true;
+#ifdef LEMON_TEST_EMBEDDED_QT_TRANSLATIONS
+		const QDir resource(QStringLiteral(":/lang"));
+		return Lemon::common::FileExistsIn(resource,
+		                                   QStringLiteral("qtbase_") + locale + QStringLiteral(".qm"));
+#else
+		return false;
+#endif
+	}
+
   private slots:
 	void initTestCase() {
 		langDir = applicationLangDirectory();
@@ -99,10 +114,8 @@ class TranslationsTest : public QObject {
 	}
 
 	void installingALanguageLoadsQtWidgetsToo() {
-		const auto catalogue = qtCatalogueFor(QStringLiteral("zh_CN"));
-
-		if (catalogue.isEmpty())
-			QSKIP("this Qt installation ships no qtbase_zh_CN.qm");
+		if (! qtCatalogueAvailable(QStringLiteral("zh_CN")))
+			QSKIP("no qtbase_zh_CN.qm, neither installed nor embedded");
 
 		Lemon::common::LemonTranslator translator;
 		QVERIFY(translator.InstallTranslation(QStringLiteral("zh_CN")));
@@ -132,9 +145,10 @@ class TranslationsTest : public QObject {
 		const QDir resource(QStringLiteral(":/lang"));
 		QVERIFY(Lemon::common::FileExistsIn(resource, QStringLiteral("qtbase_zh_CN.qm")));
 
-		const auto catalogue = qtCatalogueFor(QStringLiteral("zh_CN"));
-		QVERIFY2(! catalogue.isEmpty(), "no Qt catalogue to compare against");
-
+		// Deliberately no comparison against an installed Qt catalogue: the build
+		// this resource exists for - the static single file - has no Qt installation
+		// next to it, which is exactly why the catalogue is embedded.  The assertion
+		// is that the embedded copy alone is enough to translate a Qt string.
 		QTranslator translator;
 		QVERIFY(translator.load(QStringLiteral("qtbase_zh_CN"), QStringLiteral(":/lang")));
 		QVERIFY(QCoreApplication::installTranslator(&translator));
