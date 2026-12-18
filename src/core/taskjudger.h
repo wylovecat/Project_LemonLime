@@ -70,7 +70,6 @@ class TaskJudger : public QObject {
 	QList<QStringList> message;
 	QList<QStringList> inputFiles;
 
-
 	int caseWorkers{1};
 
 	// Verdict of one test case, computed by a worker thread and only copied into the
