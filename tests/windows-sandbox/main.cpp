@@ -104,6 +104,8 @@ namespace {
 
 class WindowsSandboxTests : public QObject {
 	Q_OBJECT
+	static constexpr int setupTimeoutMs = 60000;
+
 	QTemporaryDir root{temporaryDirectoryTemplate()};
 	int sequence = 0;
 	QString python;
@@ -164,6 +166,7 @@ class WindowsSandboxTests : public QObject {
 		cfg.inputFile = root.path() + "/input.txt";
 		cfg.environment = QProcessEnvironment::systemEnvironment();
 		cfg.sandboxSettings.enabled = true;
+		cfg.sandboxSettings.preparationTimeLimit = setupTimeoutMs;
 		cfg.timeLimit = cfg.rawTimeLimit = 3000;
 		cfg.memoryLimit = cfg.rawMemoryLimit = 256;
 		cfg.extraTimeRatio = 0.2;
@@ -200,7 +203,7 @@ class WindowsSandboxTests : public QObject {
 		// Resolve the installed interpreter through a trusted host-side probe, including launcher entries.
 		QProcess probe;
 		probe.start(python, {"-I", "-S", "-c", "import sys,json;print(json.dumps([sys._base_executable]))"});
-		if (! probe.waitForFinished(10000) || probe.exitStatus() != QProcess::NormalExit ||
+		if (! probe.waitForFinished(setupTimeoutMs) || probe.exitStatus() != QProcess::NormalExit ||
 		    probe.exitCode() != 0) {
 			qWarning() << "Cannot locate the base Python interpreter:" << probe.readAllStandardError();
 			return {};
@@ -279,6 +282,7 @@ class WindowsSandboxTests : public QObject {
 		SandboxSettings sandbox;
 		sandbox.enabled = enabled;
 		sandbox.runtime = SandboxSettings::Native;
+		sandbox.preparationTimeLimit = setupTimeoutMs;
 		compiler.setSandboxSettings(sandbox);
 		Settings settings;
 		settings.setFileSizeLimit(50);

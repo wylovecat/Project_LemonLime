@@ -23,6 +23,7 @@ class OptionsDialog;
 #ifdef LEMON_ONLINE_SERVER
 class OnlineServerDialog;
 #endif
+class QMessageBox;
 
 class LemonLime : public QMainWindow {
 	Q_OBJECT
@@ -42,25 +43,24 @@ class LemonLime : public QMainWindow {
 #ifdef LEMON_ONLINE_SERVER
 	OnlineServerDialog *onlineServerDialog{};
 #endif
+#if QT_VERSION < QT_VERSION_CHECK(6, 13, 0)
+	QMessageBox *aboutBox = nullptr;
+#endif
 	QFileSystemWatcher *dataDirWatcher;
 	QString curFile;
-	QSignalMapper *signalMapper;
-	QMenu *TaskMenu;
-	QList<QAction *> TaskList;
 	QTimer autoSaveTimer;
 	void judgeExtButtonFlip(bool);
-	void loadUiLanguage();
 	void insertWatchPath(const QString &, QFileSystemWatcher *);
 	void newContest(const QString &, const QString &, const QString &);
 	void saveContest(const QString &);
 	void loadContest(const QString &);
+	void setContestActionsEnabled(bool);
+	void moveTask(int delta);
 	static void getFiles(const QString &, const QStringList &, QMap<QString, QString> &);
-	void addTask(const QString &, const QList<std::pair<QString, QString>> &, int, int, int);
 	void addTaskWithScoreScale(const QString &, const QList<std::pair<QString, QString>> &, int, int, int);
 
   private slots:
 	void summarySelectionChanged();
-	void refreshSummary();
 	void resetDataWatcher();
 	void showOptionsDialog();
 #ifdef LEMON_ONLINE_SERVER
@@ -69,8 +69,6 @@ class LemonLime : public QMainWindow {
 	void refreshButtonClicked();
 	void cleanupButtonClicked();
 	void tabIndexChanged(int);
-	void moveUpTask();
-	void moveDownTask();
 	void viewerSelectionChanged();
 	void contestantDeleted();
 	void newAction();

@@ -24,7 +24,6 @@
 #include "core/contestant.h"
 #include "core/task.h"
 #include "core/testcase.h"
-#include "detaildialog.h"
 #include "newcontestdialog.h"
 #include "opencontestdialog.h"
 #include "optionsdialog.h"
@@ -43,7 +42,6 @@
 #include <QProgressDialog>
 #include <QStatusBar>
 #include <QStyleHints>
-#include <QTextBrowser>
 #include <QUrl>
 #include <algorithm>
 #include <chrono>
@@ -54,6 +52,9 @@ LemonLime::LemonLime(QWidget *parent) : QMainWindow(parent), ui(new Ui::LemonLim
 	ui->setupUi(this);
 	curContest = nullptr;
 	settings = new Settings();
+	auto tabPolicy = ui->tabWidget->sizePolicy();
+	tabPolicy.setRetainSizeWhenHidden(true);
+	ui->tabWidget->setSizePolicy(tabPolicy);
 	ui->tabWidget->setVisible(false);
 	ui->closeAction->setEnabled(false);
 	ui->saveAction->setEnabled(false);
@@ -61,8 +62,6 @@ LemonLime::LemonLime(QWidget *parent) : QMainWindow(parent), ui(new Ui::LemonLim
 	ui->actionChangeContestName->setEnabled(false);
 	dataDirWatcher = nullptr;
 	settings->loadSettings();
-	TaskMenu = new QMenu();
-	signalMapper = new QSignalMapper();
 	ui->summary->setSettings(settings);
 	ui->taskEdit->setSettings(settings);
 	ui->testCaseEdit->setSettings(settings);
@@ -89,8 +88,8 @@ LemonLime::LemonLime(QWidget *parent) : QMainWindow(parent), ui(new Ui::LemonLim
 	connect(ui->judgeGreyAction, &QAction::triggered, ui->resultViewer, &ResultViewer::judgeGrey);
 	connect(ui->judgeMagentaAction, &QAction::triggered, ui->resultViewer, &ResultViewer::judgeMagenta);
 	connect(ui->tabWidget, &QTabWidget::currentChanged, this, &LemonLime::tabIndexChanged);
-	connect(ui->moveUpButton, &QToolButton::clicked, this, &LemonLime::moveUpTask);
-	connect(ui->moveDownButton, &QToolButton::clicked, this, &LemonLime::moveDownTask);
+	connect(ui->moveUpButton, &QToolButton::clicked, this, [this]() { moveTask(-1); });
+	connect(ui->moveDownButton, &QToolButton::clicked, this, [this]() { moveTask(1); });
 	connect(ui->resultViewer, &ResultViewer::itemSelectionChanged, this, &LemonLime::viewerSelectionChanged);
 	connect(ui->resultViewer, &ResultViewer::contestantDeleted, this, &LemonLime::contestantDeleted);
 	connect(ui->newAction, &QAction::triggered, this, &LemonLime::newAction);
@@ -119,10 +118,7 @@ LemonLime::LemonLime(QWidget *parent) : QMainWindow(parent), ui(new Ui::LemonLim
 	autoSaveTimer.start(30s);
 }
 
-LemonLime::~LemonLime() {
-	delete TaskMenu;
-	delete ui;
-}
+LemonLime::~LemonLime() { delete ui; }
 
 void LemonLime::changeEvent(QEvent *event) {
 	if (event->type() == QEvent::LanguageChange) {
@@ -200,13 +196,6 @@ void LemonLime::resetDataWatcher() {
 	connect(dataDirWatcher, &QFileSystemWatcher::fileChanged, this, &LemonLime::dataPathChanged);
 	connect(dataDirWatcher, &QFileSystemWatcher::directoryChanged, this, &LemonLime::dataPathChanged);
 	emit dataPathChanged();
-}
-
-void LemonLime::refreshSummary() {
-	if (! ui->summary->isEnabled())
-		return;
-
-	ui->summary->setContest(curContest);
 }
 
 void LemonLime::summarySelectionChanged() {
@@ -344,12 +333,9 @@ void copyPath(const QString &fromPath, const QString &toPath) {
 }
 
 void LemonLime::cleanupButtonClicked() {
-	QString text;
-	text += tr("Are you sure to Clean up Files?") + "<br>";
-	text += tr("Reading guide are recommended.") + "<br>";
-	QMessageBox::StandardButton res =
-	    QMessageBox::warning(this, tr("Clean up Files"), text,
-	                         QMessageBox::Yes | QMessageBox::No | QMessageBox::Abort, QMessageBox::No);
+	const auto text = tr("Are you sure to Clean up Files?") + '\n' + tr("Reading guide are recommended.");
+	const auto buttons = QMessageBox::Yes | QMessageBox::No | QMessageBox::Abort;
+	const auto res = QMessageBox::warning(this, tr("Clean up Files"), text, buttons, QMessageBox::No);
 
 	if (res == QMessageBox::Yes) {
 		QDir basDir(Settings::sourcePath());
@@ -364,9 +350,8 @@ void LemonLime::cleanupButtonClicked() {
 			backupNum++;
 
 		backupFolder = backupFolder.arg(backupNum);
-		text = tr("Making backup files to dir <br> `%1'?").arg(backupFolder) + "<br>";
-		QMessageBox::StandardButton doBackup = QMessageBox::information(
-		    this, tr("Clean up Files"), text, QMessageBox::Yes | QMessageBox::No | QMessageBox::Abort,
+		const auto doBackup = QMessageBox::information(
+		    this, tr("Clean up Files"), tr("Making backup files to dir\n`%1'?").arg(backupFolder), buttons,
 		    QMessageBox::Yes);
 
 		if (doBackup == QMessageBox::Abort) {
@@ -541,8 +526,7 @@ void LemonLime::cleanupButtonClicked() {
 		}
 
 		delete process;
-		text = tr("Finished.") + "<br>";
-		QMessageBox::information(this, tr("Clean up Files"), text);
+		QMessageBox::information(this, tr("Clean up Files"), tr("Finished."));
 	} else {
 		QMessageBox::information(this, tr("Clean up Files"), tr("Aborted"));
 	}
@@ -576,38 +560,18 @@ void LemonLime::tabIndexChanged(int index) {
 	}
 }
 
-void LemonLime::moveUpTask() {
+void LemonLime::moveTask(int delta) {
 	QTreeWidgetItem *curItem = ui->summary->currentItem();
 
 	if (! curItem)
 		return;
 
 	int index = ui->summary->indexOfTopLevelItem(curItem);
-	curContest->swapTask(index - 1, index);
+	curContest->swapTask(index + delta, index);
 	ui->summary->setContest(curContest);
 	ui->resultViewer->refreshViewer();
 	ui->statisticsBrowser->refresh();
-	curItem = ui->summary->topLevelItem(index - 1);
-
-	if (! curItem)
-		curItem = ui->summary->topLevelItem(index);
-
-	if (curItem)
-		ui->summary->setCurrentItem(curItem);
-}
-
-void LemonLime::moveDownTask() {
-	QTreeWidgetItem *curItem = ui->summary->currentItem();
-
-	if (! curItem)
-		return;
-
-	int index = ui->summary->indexOfTopLevelItem(curItem);
-	curContest->swapTask(index + 1, index);
-	ui->summary->setContest(curContest);
-	ui->resultViewer->refreshViewer();
-	ui->statisticsBrowser->refresh();
-	curItem = ui->summary->topLevelItem(index + 1);
+	curItem = ui->summary->topLevelItem(index + delta);
 
 	if (! curItem)
 		curItem = ui->summary->topLevelItem(index);
@@ -617,15 +581,9 @@ void LemonLime::moveDownTask() {
 }
 
 void LemonLime::viewerSelectionChanged() {
-	QList<QTableWidgetSelectionRange> selectionRange = ui->resultViewer->selectedRanges();
-
-	if (! selectionRange.empty()) {
-		ui->judgeButton->setEnabled(true);
-		ui->judgeAction->setEnabled(true);
-	} else {
-		ui->judgeButton->setEnabled(false);
-		ui->judgeAction->setEnabled(false);
-	}
+	const bool hasSelection = ! ui->resultViewer->selectedRanges().empty();
+	ui->judgeButton->setEnabled(hasSelection);
+	ui->judgeAction->setEnabled(hasSelection);
 }
 
 void LemonLime::contestantDeleted() {
@@ -638,7 +596,16 @@ void LemonLime::saveContest(const QString &fileName) {
 	QFile file(fileName);
 
 	if (! file.open(QFile::WriteOnly)) {
-		QMessageBox::warning(this, tr("Error"), tr("Cannot open file %1").arg(fileName), QMessageBox::Close);
+		const auto text = tr("Cannot open file %1").arg(fileName);
+#if QT_VERSION >= QT_VERSION_CHECK(6, 13, 0)
+		QMessageBox::warning(this, tr("Error"), text, Qt::PlainText,
+		                     QMessageBox::StandardButtons{QMessageBox::Close});
+#else
+		QMessageBox box(QMessageBox::Warning, tr("Error"), {}, QMessageBox::Close, this);
+		box.setTextFormat(Qt::PlainText);
+		box.setText(text);
+		box.exec();
+#endif
 		ui->statusBar->showMessage(tr("Save Failed"), 1000);
 		WARN(fileName, "Save Failed");
 		return;
@@ -648,14 +615,6 @@ void LemonLime::saveContest(const QString &fileName) {
 	QJsonObject out;
 	curContest->writeToJson(out);
 	file.write(QJsonDocument(out).toJson(QJsonDocument::Compact));
-	/* QByteArray data;
-	QDataStream _out(&data, QIODevice::WriteOnly);
-	curContest->writeToStream(_out);
-	data = qCompress(data);
-	QDataStream out(&file);
-	out << unsigned(MagicNumber) << qChecksum(QByteArrayView(data))
-	    << static_cast<int>(data.length()); // Qt 6+ uses qsizetype for length
-	out.writeRawData(data.data(), data.length()); */
 	QApplication::restoreOverrideCursor();
 	ui->statusBar->showMessage(tr("Saved"), 1000);
 }
@@ -669,8 +628,16 @@ void LemonLime::loadContest(const QString &filePath) {
 	QFile file(filePath);
 
 	if (! file.open(QFile::ReadOnly)) {
-		QMessageBox::warning(this, tr("Error"), tr("Cannot open file %1").arg(QFileInfo(filePath).fileName()),
-		                     QMessageBox::Close);
+		const auto text = tr("Cannot open file %1").arg(QFileInfo(filePath).fileName());
+#if QT_VERSION >= QT_VERSION_CHECK(6, 13, 0)
+		QMessageBox::warning(this, tr("Error"), text, Qt::PlainText,
+		                     QMessageBox::StandardButtons{QMessageBox::Close});
+#else
+		QMessageBox box(QMessageBox::Warning, tr("Error"), {}, QMessageBox::Close, this);
+		box.setTextFormat(Qt::PlainText);
+		box.setText(text);
+		box.exec();
+#endif
 		return;
 	}
 	char firstChar;
@@ -680,19 +647,32 @@ void LemonLime::loadContest(const QString &filePath) {
 		QJsonParseError parseError;
 		QJsonObject inObj(QJsonDocument::fromJson(file.readAll(), &parseError).object());
 		if (parseError.error != 0) {
-			QMessageBox::warning(this, tr("Error"),
-			                     tr("File %1 is broken").arg(QFileInfo(filePath).fileName()) + "\n" +
-			                         parseError.errorString() + "at position" +
-			                         QString("%1").arg(parseError.offset),
-			                     QMessageBox::Close);
+			const auto text = tr("File %1 is broken").arg(QFileInfo(filePath).fileName()) + "\n" +
+			                  parseError.errorString() + "at position" + QString("%1").arg(parseError.offset);
+#if QT_VERSION >= QT_VERSION_CHECK(6, 13, 0)
+			QMessageBox::warning(this, tr("Error"), text, Qt::PlainText,
+			                     QMessageBox::StandardButtons{QMessageBox::Close});
+#else
+			QMessageBox box(QMessageBox::Warning, tr("Error"), {}, QMessageBox::Close, this);
+			box.setTextFormat(Qt::PlainText);
+			box.setText(text);
+			box.exec();
+#endif
 			return;
 		}
 		QApplication::setOverrideCursor(Qt::WaitCursor);
 		curContest->setSettings(settings);
 		if (curContest->readFromJson(inObj) == -1) {
-			QMessageBox::warning(this, tr("Error"),
-			                     tr("File %1 is broken").arg(QFileInfo(filePath).fileName()),
-			                     QMessageBox::Close);
+			const auto text = tr("File %1 is broken").arg(QFileInfo(filePath).fileName());
+#if QT_VERSION >= QT_VERSION_CHECK(6, 13, 0)
+			QMessageBox::warning(this, tr("Error"), text, Qt::PlainText,
+			                     QMessageBox::StandardButtons{QMessageBox::Close});
+#else
+			QMessageBox box(QMessageBox::Warning, tr("Error"), {}, QMessageBox::Close, this);
+			box.setTextFormat(Qt::PlainText);
+			box.setText(text);
+			box.exec();
+#endif
 			QApplication::restoreOverrideCursor();
 			return;
 		}
@@ -702,9 +682,16 @@ void LemonLime::loadContest(const QString &filePath) {
 		_in >> checkNumber;
 
 		if (checkNumber != unsigned(MagicNumber)) {
-			QMessageBox::warning(this, tr("Error"),
-			                     tr("File %1 is broken").arg(QFileInfo(filePath).fileName()),
-			                     QMessageBox::Close);
+			const auto text = tr("File %1 is broken").arg(QFileInfo(filePath).fileName());
+#if QT_VERSION >= QT_VERSION_CHECK(6, 13, 0)
+			QMessageBox::warning(this, tr("Error"), text, Qt::PlainText,
+			                     QMessageBox::StandardButtons{QMessageBox::Close});
+#else
+			QMessageBox box(QMessageBox::Warning, tr("Error"), {}, QMessageBox::Close, this);
+			box.setTextFormat(Qt::PlainText);
+			box.setText(text);
+			box.exec();
+#endif
 			return;
 		}
 
@@ -715,9 +702,16 @@ void LemonLime::loadContest(const QString &filePath) {
 		_in.readRawData(raw, len);
 
 		if (qChecksum(QByteArrayView(raw, static_cast<uint>(len))) != checksum) {
-			QMessageBox::warning(this, tr("Error"),
-			                     tr("File %1 is broken").arg(QFileInfo(filePath).fileName()),
-			                     QMessageBox::Close);
+			const auto text = tr("File %1 is broken").arg(QFileInfo(filePath).fileName());
+#if QT_VERSION >= QT_VERSION_CHECK(6, 13, 0)
+			QMessageBox::warning(this, tr("Error"), text, Qt::PlainText,
+			                     QMessageBox::StandardButtons{QMessageBox::Close});
+#else
+			QMessageBox box(QMessageBox::Warning, tr("Error"), {}, QMessageBox::Close, this);
+			box.setTextFormat(Qt::PlainText);
+			box.setText(text);
+			box.exec();
+#endif
 			delete[] raw;
 			return;
 		}
@@ -741,15 +735,7 @@ void LemonLime::loadContest(const QString &filePath) {
 	ui->statisticsBrowser->refresh();
 	ui->tabWidget->setVisible(true);
 	resetDataWatcher();
-	ui->closeAction->setEnabled(true);
-	ui->openFolderAction->setEnabled(true);
-	ui->saveAction->setEnabled(true);
-	ui->addTasksAction->setEnabled(true);
-	ui->exportAction->setEnabled(true);
-	ui->actionExportStatistics->setEnabled(true);
-	ui->actionChangeContestName->setEnabled(true);
-	ui->cleanupAction->setEnabled(false);
-	ui->refreshAction->setEnabled(false);
+	setContestActionsEnabled(true);
 	setWindowTitle(tr("LemonLime - %1").arg(curContest->getContestTitle()));
 	ui->tabWidget->setCurrentIndex(0);
 	QApplication::restoreOverrideCursor();
@@ -781,20 +767,24 @@ void LemonLime::newContest(const QString &title, const QString &savingName, cons
 	ui->statisticsBrowser->refresh();
 	ui->tabWidget->setVisible(true);
 	resetDataWatcher();
-	ui->closeAction->setEnabled(true);
-	ui->openFolderAction->setEnabled(true);
-	ui->saveAction->setEnabled(true);
-	ui->addTasksAction->setEnabled(true);
-	ui->exportAction->setEnabled(true);
-	ui->actionExportStatistics->setEnabled(true);
-	ui->actionChangeContestName->setEnabled(true);
-	ui->cleanupAction->setEnabled(false);
-	ui->refreshAction->setEnabled(false);
+	setContestActionsEnabled(true);
 	QStringList recentContest = settings->getRecentContest();
 	recentContest.append(QDir::toNativeSeparators((QDir().absoluteFilePath(curFile))));
 	settings->setRecentContest(recentContest);
 	ui->tabWidget->setCurrentIndex(0);
 	LOG("New Contest -", title);
+}
+
+void LemonLime::setContestActionsEnabled(bool enabled) {
+	ui->closeAction->setEnabled(enabled);
+	ui->openFolderAction->setEnabled(enabled);
+	ui->saveAction->setEnabled(enabled);
+	ui->addTasksAction->setEnabled(enabled);
+	ui->exportAction->setEnabled(enabled);
+	ui->actionExportStatistics->setEnabled(enabled);
+	ui->actionChangeContestName->setEnabled(enabled);
+	ui->cleanupAction->setEnabled(false);
+	ui->refreshAction->setEnabled(false);
 }
 
 void LemonLime::newAction() {
@@ -817,15 +807,7 @@ void LemonLime::closeAction() {
 	curContest = nullptr;
 	ui->tabWidget->setCurrentIndex(0);
 	ui->tabWidget->setVisible(false);
-	ui->closeAction->setEnabled(false);
-	ui->openFolderAction->setEnabled(false);
-	ui->saveAction->setEnabled(false);
-	ui->addTasksAction->setEnabled(false);
-	ui->exportAction->setEnabled(false);
-	ui->actionExportStatistics->setEnabled(false);
-	ui->actionChangeContestName->setEnabled(false);
-	ui->cleanupAction->setEnabled(false);
-	ui->refreshAction->setEnabled(false);
+	setContestActionsEnabled(false);
 	setWindowTitle(tr("LemonLime"));
 }
 
@@ -866,28 +848,6 @@ void LemonLime::getFiles(const QString &path, const QStringList &filters, QMap<Q
 
 	for (auto &i : list) {
 		files.insert(i.completeBaseName(), i.fileName());
-	}
-}
-
-void LemonLime::addTask(const QString &title, const QList<std::pair<QString, QString>> &testCases,
-                        int fullScore, int timeLimit, int memoryLimit) {
-	Task *newTask = new Task;
-	newTask->setProblemTitle(title);
-	newTask->setSourceFileName(title);
-	newTask->setInputFileName(title + ".in");
-	newTask->setOutputFileName(title + ".out");
-	newTask->refreshCompilerConfiguration(settings);
-	newTask->setAnswerFileExtension(settings->getDefaultOutputFileExtension());
-	curContest->addTask(newTask);
-
-	for (const auto &testCase : testCases) {
-		auto *newTestCase = new TestCase;
-		newTestCase->setFullScore(fullScore);
-		newTestCase->setTimeLimit(timeLimit);
-		newTestCase->setMemoryLimit(memoryLimit);
-		newTestCase->addSingleCase(title + QDir::separator() + testCase.first,
-		                           title + QDir::separator() + testCase.second);
-		newTask->addTestCase(newTestCase);
 	}
 }
 
@@ -977,9 +937,6 @@ void LemonLime::addTasksAction() {
 	}
 
 	auto *dialog = new AddTaskDialog(this);
-	dialog->resize(dialog->sizeHint());
-	dialog->setMaximumSize(dialog->sizeHint());
-	dialog->setMinimumSize(dialog->sizeHint());
 
 	for (int i = 0; i < nameList.size(); i++) {
 		dialog->addTask(nameList[i], qMax(100, testCases[i].size()), settings->getDefaultTimeLimit(),
@@ -1033,13 +990,31 @@ void LemonLime::aboutLemon() {
 	text += tr("Based on Project Lemon version 1.2 Beta by Zhipeng Jia, 2011") + "<br>";
 	text += tr("Based on Project LemonPlus by Dust1404, 2019") + "<br>";
 	text += tr("Update by iotang and Coelacanthus") + "<br><br>";
-	text += tr("Build Info: %1").arg(QString(LEMON_BUILD_INFO_STR)) + "<br>";
-	text += tr("Build Extra Info: %1").arg(QString(LEMON_BUILD_EXTRA_INFO_STR)) + "<br>";
+	text += tr("Build Info: %1").arg(QString(LEMON_BUILD_INFO_STR).toHtmlEscaped()) + "<br>";
+	text += tr("Build Extra Info: %1").arg(QString(LEMON_BUILD_EXTRA_INFO_STR).toHtmlEscaped()) + "<br>";
 	text += tr("Build Date: %1").arg(QString(__DATE__) + QString(", ") + QString(__TIME__)) + "<br>";
 	text += tr("This program is under the <a href=\"http://www.gnu.org/licenses/gpl-3.0.html\">GPLv3</a> "
 	           "license") +
 	        "<br>";
-	QMessageBox::about(this, tr("About LemonLime"), text);
+
+#if QT_VERSION >= QT_VERSION_CHECK(6, 13, 0)
+	QMessageBox::about(this, tr("About LemonLime"), text, Qt::RichText);
+#else
+	if (! aboutBox) {
+		aboutBox = new QMessageBox(this);
+		aboutBox->setTextFormat(Qt::RichText);
+		aboutBox->setTextInteractionFlags(Qt::TextBrowserInteraction);
+#ifdef Q_OS_MACOS
+		aboutBox->setModal(false);
+#endif
+	}
+	aboutBox->setWindowTitle(tr("About LemonLime"));
+	aboutBox->setIconPixmap(windowIcon().pixmap(QSize(64, 64), devicePixelRatioF()));
+	aboutBox->setText(text);
+	aboutBox->show();
+	aboutBox->raise();
+	aboutBox->activateWindow();
+#endif
 }
 
 void LemonLime::actionManual() {

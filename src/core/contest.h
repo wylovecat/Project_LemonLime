@@ -53,9 +53,7 @@ class Contest : public QObject {
 	Settings *settings{};
 	QList<Task *> taskList;
 	QMap<QString, Contestant *> contestantList;
-	void judge(Contestant *);
 	void judge(const QVector<std::pair<Contestant *, int>> &);
-	void clearPath(const QString &);
 	JudgingController *controller{};
 	bool judging{};
 	QQueue<QVector<std::pair<Contestant *, int>>> pendingJudgeTasks;
@@ -63,7 +61,6 @@ class Contest : public QObject {
   public slots:
 	void judge(const QList<std::pair<QString, QVector<int>>> &);
 	void judgeAll();
-	// void judgeFinished();
 	void stopJudgingSlot();
 
   signals:
@@ -82,5 +79,4 @@ class Contest : public QObject {
 	void contestantJudgingFinished();
 	void contestantJudgedDisplay(const QString &, const int, const int);
 	void compileError(int, int);
-	void stopJudgingSignal();
 };
