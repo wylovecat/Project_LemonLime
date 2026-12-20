@@ -243,7 +243,6 @@ auto TaskJudger::traditionalTaskPrepare() -> bool {
 				}
 				// Why? It's unix Only
 				auto graderArgument = compilerArguments[configurationIndex] + " -pthread";
-				arguments.append(graderArgument);
 				graderArgument.replace("%s.*", mainGraderName);
 				graderArgument.replace("%s", commExecGrader);
 				arguments.append(graderArgument);
@@ -284,10 +283,15 @@ auto TaskJudger::traditionalTaskPrepare() -> bool {
 				if (! flag) {
 					compilerProcess.kill();
 					compileState = CompileTimeLimitExceeded;
+					// Stop at the first failure: a later command in the batch (a
+					// communication task compiles several files) succeeding must not
+					// overwrite the timeout or hide the error message.
+					break;
 				} else if (compilerProcess.exitCode() != 0) {
 					compileState = CompileError;
 					compileMessage =
 					    QString::fromLocal8Bit(compilerProcess.readAllStandardOutput().constData());
+					break;
 				} else {
 					if (i->getCompilerType() == Compiler::Typical) {
 						if (! QDir(QDir::toNativeSeparators(temporaryDir.path()) + QDir::separator() +
