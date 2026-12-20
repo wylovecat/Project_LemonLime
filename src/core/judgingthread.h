@@ -50,6 +50,9 @@ class JudgingThread : public QThread {
 	ResultState getResult() const;
 	const QString &getMessage() const;
 	bool getNeedRejudge() const;
+	// Request the running child to stop. Safe to call from the owner thread while run()
+	// is blocked waiting for the process; the flag is picked up by the process runner.
+	void stop();
 	void run();
 
   private:

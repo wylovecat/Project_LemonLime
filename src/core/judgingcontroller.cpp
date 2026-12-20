@@ -69,6 +69,10 @@ void JudgingController::stop() {
 	for (auto [taskJudger, thread] : runningTasks.toStdMap()) {
 		QMetaObject::invokeMethod(taskJudger, &TaskJudger::stop);
 	}
+	// Tasks that never started are owned by this controller and would otherwise leak;
+	// assign() will not pick them up again because isJudging is now false.
+	while (! queuingTasks.isEmpty())
+		delete queuingTasks.dequeue();
 	// emit judgeFinished();
 }
 void JudgingController::addTask(TaskJudger *taskJudger) { queuingTasks.push_back(taskJudger); }

@@ -19,6 +19,7 @@
 #endif
 
 #include <QSysInfo>
+#include <QThread>
 #include <QTimer>
 #include <QtMath>
 
@@ -246,7 +247,6 @@ auto TaskJudger::traditionalTaskPrepare() -> bool {
 				}
 				// Why? It's unix Only
 				auto graderArgument = compilerArguments[configurationIndex] + " -pthread";
-				arguments.append(graderArgument);
 				graderArgument.replace("%s.*", mainGraderName);
 				graderArgument.replace("%s", commExecGrader);
 				arguments.append(graderArgument);
@@ -292,10 +292,15 @@ auto TaskJudger::traditionalTaskPrepare() -> bool {
 				if (! flag) {
 					compilerProcess.kill();
 					compileState = CompileTimeLimitExceeded;
+					// Stop at the first failure: a later command in the batch (a
+					// communication task compiles several files) succeeding must not
+					// overwrite the timeout or hide the error message.
+					break;
 				} else if (compilerProcess.exitCode() != 0) {
 					compileState = CompileError;
 					compileMessage =
 					    QString::fromLocal8Bit(compilerProcess.readAllStandardOutput().constData());
+					break;
 				} else {
 					if (i->getCompilerType() == Compiler::Typical) {
 						if (! QDir(QDir::toNativeSeparators(temporaryDir.path()) + QDir::separator() +
@@ -345,19 +350,33 @@ auto TaskJudger::traditionalTaskPrepare() -> bool {
 void TaskJudger::judgeIt() {
 	qDebug() << "Start Judging";
 	emit judgingStarted(task->getProblemTitle());
-	if (judge()) {
-		contestant->setCheckJudged(taskId, true);
-		contestant->setCompileMessage(taskId, compileMessage);
-		contestant->setCompileState(taskId, compileState);
-		contestant->setResult(taskId, result);
-		contestant->setMessage(taskId, message);
-		contestant->setTimeUsed(taskId, timeUsed);
-		contestant->setMemoryUsed(taskId, memoryUsed);
-		contestant->setScore(taskId, score);
-		contestant->setInputFiles(taskId, inputFiles);
-		contestant->setSourceFile(taskId, sourceFile);
-	} else {
-		contestant->setCheckJudged(taskId, false);
+	const bool judged = judge();
+	// Contestant is a main-thread object and its containers are read by the UI while
+	// judging runs. Apply the results on the owning thread so a worker never mutates
+	// state the UI is reading; blocking keeps `this` (and its result members) alive
+	// until the write completes.
+	if (contestant) {
+		const auto type = QThread::currentThread() == contestant->thread() ? Qt::DirectConnection
+		                                                                   : Qt::BlockingQueuedConnection;
+		QMetaObject::invokeMethod(
+		    contestant,
+		    [this, judged]() {
+			    if (judged) {
+				    contestant->setCheckJudged(taskId, true);
+				    contestant->setCompileMessage(taskId, compileMessage);
+				    contestant->setCompileState(taskId, compileState);
+				    contestant->setResult(taskId, result);
+				    contestant->setMessage(taskId, message);
+				    contestant->setTimeUsed(taskId, timeUsed);
+				    contestant->setMemoryUsed(taskId, memoryUsed);
+				    contestant->setScore(taskId, score);
+				    contestant->setInputFiles(taskId, inputFiles);
+				    contestant->setSourceFile(taskId, sourceFile);
+			    } else {
+				    contestant->setCheckJudged(taskId, false);
+			    }
+		    },
+		    type);
 	}
 	emit judgingFinished();
 }
@@ -453,6 +472,7 @@ int TaskJudger::judge() {
 			}
 
 			auto *thread = new JudgingThread();
+			currentJudgingThread = thread;
 			thread->setExtraTimeRatio(settings->getDefaultExtraTimeRatio());
 			QString workingDirectory =
 			    QDir::toNativeSeparators(QDir(QDir::toNativeSeparators(temporaryDir.path()) +
@@ -574,4 +594,10 @@ void TaskJudger::taskSkipped(const std::pair<int, int> &cur) {
 	                        cur.first, cur.second, int(result[cur.first][cur.second]), 0, 0, 0);
 }
 
-void TaskJudger::stop() { isJudging = false; }
+void TaskJudger::stop() {
+	isJudging = false;
+	// Also interrupt the process running the current test case; otherwise stopping
+	// would wait until that case reaches its own time limit.
+	if (currentJudgingThread)
+		currentJudgingThread->stop();
+}

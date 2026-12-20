@@ -13,6 +13,7 @@
 #include <QList>
 #include <QMap>
 #include <QObject>
+#include <QPointer>
 #include <QString>
 #include <QStringList>
 #include <QTemporaryDir>
@@ -67,6 +68,9 @@ class TaskJudger : public QObject {
 
 	QList<int> testCaseScore;
 	bool isJudging;
+	// The test case currently running, so stop() can interrupt the process instead of
+	// waiting for the case to finish. Auto-cleared when the thread is deleted.
+	QPointer<JudgingThread> currentJudgingThread;
 	int taskId;
 	bool traditionalTaskPrepare();
 	void assign();
