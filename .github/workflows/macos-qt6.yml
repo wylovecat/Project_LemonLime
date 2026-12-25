@@ -43,7 +43,7 @@ jobs:
           # otherwise. qthttpserver pulls in qtwebsockets.
           modules: "qthttpserver qtwebsockets"
 
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           submodules: true
       - name: Prepare artifact name
